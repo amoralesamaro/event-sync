@@ -1,4 +1,4 @@
-EvenSync
+# EvenSync
 
 EventSync solves the problem of managing and attending social events by providing an easy-touse platform where users can discover events, chat with attendees, and manage payments. Users can log in or sign up using secure authentication, search for events by location or category, and see a list of attendees.
 
@@ -10,7 +10,7 @@ app also offers a map view feature to help users easily find nearby events.
 By integrating all these features into one app, EventSync makes it easier for people to organize,
 find, and attend events, while promotion social connections
 
-Steps to view the website and manage the administrative part:
+## Steps to view the website and manage the administrative part:
 
 1 - Create a virtual environment:
 
