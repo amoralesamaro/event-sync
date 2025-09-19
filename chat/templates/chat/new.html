@@ -1,0 +1,27 @@
+{% extends 'main/base.html' %}
+
+{% block title %}New Message{% endblock %}
+
+{% block content %}
+<h1 class="text-3xl px-6 py-8 text-center">New Message</h1>
+
+<form method="post" action="." class="px-6"> <!-- Added padding on both sides -->
+    {% csrf_token %}
+
+    <div class="space-y-4 bg-white p-6 rounded-xl shadow-lg"> <!-- Added spacing and styling -->
+        {{ form.as_p }}
+    </div>
+
+    {% if form.errors or form.non_field_errors %}
+    <div class="mb-3 p-6 bg-red-100 rounded-xl">
+        {% for field in form %}
+        {{ field.errors }}
+        {% endfor %}
+
+        {{ form.non_field_errors }}
+    </div>
+    {% endif %}
+
+    <button class="mt-6 py-4 px-8 text-lg bg-teal-500 hover:bg-teal-700 rounded-xl text-white">Send</button>
+</form>
+{% endblock %}

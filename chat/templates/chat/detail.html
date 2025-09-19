@@ -1,0 +1,88 @@
+{% extends 'main/base.html' %}
+
+{% block title %}Conversation{% endblock %}
+
+{% block content %}
+<div class="container mx-auto max-w-8xl px-4 py-6 bg-sky-50 rounded-lg shadow-md">
+    <h1 class="mb-6 text-3xl text-center">{{ chat.event.name }}</h1>
+
+    <div class="space-y-4 mb-24"> <!-- Adjusted bottom margin to fit type bar above footer -->
+        {% for message in chat.messages.all %}
+        <div class="{% if message.created_by == request.user %}text-right{% else %}text-left{% endif %}">
+            <div class="inline-block p-4 rounded-xl max-w-xl shadow-md break-words {% if message.created_by == request.user %}bg-blue-200{% else %}bg-gray-100{% endif %}">
+                <p><strong>{{ message.created_by.username }}</strong> at {{ message.created_at }}</p>
+                <p>{{ message.content }}</p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Type bar positioned above the footer -->
+    <form method="post" action="." class="bottom-20 left-0 right-0 max-w-6xl mx-auto p-4 bg-white border-t shadow-md rounded-xl">
+        {% csrf_token %}
+        <div class="flex items-center space-x-2">
+            <textarea name="content" rows="1" class="flex-grow p-2 border rounded-l-lg focus:outline-none" placeholder="Type your message..."></textarea>
+            <button class="px-4 py-2 bg-teal-500 hover:bg-teal-700 text-white rounded-r-lg">Send</button>
+        </div>
+    </form>
+</div>
+
+<script>
+    // Use the chat ID as the room name for WebSocket
+    const roomName = "{{ chat.id }}";
+    const chatSocket = new WebSocket(
+        `ws://${window.location.host}/ws/chat/${roomName}/`
+    );
+
+    // To Handle WebSocket connection 
+    chatSocket.onopen = function(e) {
+        console.log('WebSocket connection opened:', e);
+    };
+
+    // Handle incoming WebSocket messages
+    chatSocket.onmessage = function(e) {
+        const data = JSON.parse(e.data);
+        const chatLog = document.querySelector('.space-y-4.mb-24');  // Chat messages container
+
+        // Create a new message element and add it to the chat log
+        const messageDiv = document.createElement('div');
+        messageDiv.classList.add(data.username === "{{ request.user.username }}" ? "text-right" : "text-left");
+
+        messageDiv.innerHTML = `
+            <div class="inline-block p-4 rounded-xl max-w-xl shadow-md break-words ${
+                data.username === "{{ request.user.username }}" ? "bg-blue-200" : "bg-gray-100"
+            }">
+                <p><strong>${data.username}</strong> at ${data.created_at}</p>
+                <p>${data.message}</p>
+            </div>
+        `;
+        chatLog.appendChild(messageDiv);
+        chatLog.scrollTop = chatLog.scrollHeight;  // Scroll to the bottom
+    };
+
+    // WebSocket connection closed out of nowhere
+    chatSocket.onclose = function(e) {
+        console.error('Chat socket closed unexpectedly:', e);
+    };
+
+    // Send message to WebSocket when form is submitted
+    document.querySelector('form').onsubmit = function(e) {
+        e.preventDefault();  // Prevent the form from reloading the page
+        const messageInputDom = document.querySelector('textarea[name="content"]');
+        const message = messageInputDom.value;
+
+        // Only send if WebSocket connection is open
+        if (chatSocket.readyState === WebSocket.OPEN) {
+            chatSocket.send(JSON.stringify({
+                'message': message,
+                'username': "{{ request.user.username }}"
+            }));
+        } else {
+            console.error("WebSocket is not open. Ready state:", chatSocket.readyState);
+        }
+
+        messageInputDom.value = '';  // Clear the input field after sending
+    };
+</script>
+
+{% endblock %}
