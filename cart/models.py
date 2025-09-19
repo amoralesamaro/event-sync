@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
 from event.models import Wallet
+import logging
 
 
 class Cart(models.Model):
@@ -51,9 +52,11 @@ class Cart(models.Model):
                 item.total_price
             )  # Add the total price to balance
             organizer_wallet.save()
-
-        # Debugging: Print items in the cart before deletion
-        print(f"Cart {self.id} has {self.items.count()} items before deletion.")
+        # Debugging: Log items in the cart before deletion
+        logger = logging.getLogger(__name__)
+        logger.debug(
+            "Cart %s has %s items before deletion.", self.id, self.items.count()
+        )
 
         # Explicitly delete items with error handling
         deleted_items_count = 0
@@ -62,17 +65,17 @@ class Cart(models.Model):
                 item.delete()
                 deleted_items_count += 1
         except Exception as e:
-            print(f"Error deleting items: {e}")
+            logger.exception("Error deleting items from Cart %s: %s", self.id, e)
             # You can log this error to the database or external service if needed
 
         # Debugging: Log how many items were deleted
-        print(f"Deleted {deleted_items_count} items from Cart {self.id}.")
+        logger.info("Deleted %s items from Cart %s.", deleted_items_count, self.id)
 
         # Ensure that cart is now empty (optional)
         if self.items.count() == 0:
-            print(f"Cart {self.id} is now empty.")
+            logger.debug("Cart %s is now empty.", self.id)
         else:
-            print(f"Cart {self.id} still has {self.items.count()} items.")
+            logger.debug("Cart %s still has %s items.", self.id, self.items.count())
 
 
 class CartItem(models.Model):

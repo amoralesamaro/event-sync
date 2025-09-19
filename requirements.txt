@@ -2,9 +2,8 @@ asgiref==3.8.1
 Django==4.2.16
 pillow==10.4.0
 sqlparse==0.5.1
-python-decouple
+python-decouple==3.8
 whitenoise==6.4.0
 daphne==4.0.0
 channels==4.0.0
 stripe==5.0.0
-python-decouple==3.8

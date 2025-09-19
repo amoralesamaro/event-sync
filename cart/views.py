@@ -6,8 +6,10 @@ from event.models import Event
 from .models import Cart, CartItem
 from django.contrib import messages
 from django.views.decorators.csrf import csrf_exempt
+import logging
 import stripe
 from django.db.models import Sum  # Import Sum here to fix the error
+from event.models import Wallet
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
 
@@ -80,11 +82,14 @@ def checkout(request):
         messages.error(request, "Your cart is empty.")
         return redirect("cart:view_cart")
 
-    # Debugging
-    print(
-        f"Checkout - User: {request.user}, Authenticated: {request.user.is_authenticated}"
+    # Debugging -> use logging
+    logger = logging.getLogger(__name__)
+    logger.debug(
+        "Checkout - User: %s, Authenticated: %s",
+        request.user,
+        request.user.is_authenticated,
     )
-    print(f"Session Key (Checkout): {request.session.session_key}")
+    logger.debug("Session Key (Checkout): %s", request.session.session_key)
 
     request.session.modified = True  # Persist session explicitly
 
@@ -141,8 +146,11 @@ def thank_you(request):
             )
             creator_wallet.add_balance(cart_item.total_price)
 
-        # Debugging: Log the update process
-        print(f"Cart {cart.id} payment confirmed for user {request.user}")
+    # Debugging: Log the update process
+    import logging
+
+    logger = logging.getLogger(__name__)
+    logger.info("Cart %s payment confirmed for user %s", cart.id, request.user)
 
     request.session.modified = True  # Persist session explicitly
     return render(request, "cart/thank_you.html")
