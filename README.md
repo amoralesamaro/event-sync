@@ -10,6 +10,10 @@ A $10 ticket costs $10.70 after the demo’s 7% tax. The organizer receives a $1
 
 Only a verified Stripe success event matching the order can confirm it. The order and wallet credits update in one database transaction, so a repeated notification can’t credit the organizer twice. The return page only displays the order status.
 
+## How chat works
+
+Only the people in a chat can open its page or [connect to it](chat/consumers.py). The server takes the sender from the signed-in session and saves each message before delivering it, so the conversation is still there after a refresh.
+
 ## Run the demo
 
 Use Python 3.12 on macOS or Linux. From the repository root, run the following commands.
@@ -35,7 +39,7 @@ daphne -b 127.0.0.1 -p 8000 EventSync.asgi:application
 2. [Register](http://127.0.0.1:8000/registration/), sign in and add **Downtown Live** to your cart. Check the $10.70 total. The payment form stays disabled until Stripe test mode is configured.
 3. To try chat, create your own event. In a second browser session, register another user and select **Contact seller** on that event. The sample organizer has no login.
 
-The [checkout tests](cart/tests.py) use signed sample events and mock Stripe API calls. [GitHub Actions](https://github.com/amoralesamaro/event-sync/actions/workflows/tests.yml) also checks migrations and runs the [search and demo tests](event/tests.py).
+The [checkout tests](cart/tests.py) use signed sample events and mock Stripe API calls. The [chat tests](chat/tests.py) check who can connect, who a message comes from and that it’s saved. [GitHub Actions](https://github.com/amoralesamaro/event-sync/actions/workflows/tests.yml) also checks migrations and runs the [search and demo tests](event/tests.py).
 
 ## Optional Stripe test checkout
 

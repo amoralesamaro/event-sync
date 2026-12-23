@@ -23,6 +23,9 @@ class ChatDetailView(LoginRequiredMixin, DetailView, FormView):
     context_object_name = "chat"
     form_class = ChatMessageForm
 
+    def get_queryset(self):
+        return Chat.objects.filter(members=self.request.user)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["form"] = ChatMessageForm()  # Initialize form for GET requests
