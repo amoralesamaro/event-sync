@@ -1,37 +1,38 @@
-# EvenSync
+# EventSync
 
-EventSync solves the problem of managing and attending social events by providing an easy-touse platform where users can discover events, chat with attendees, and manage payments. Users can log in or sign up using secure authentication, search for events by location or category, and see a list of attendees.
+EventSync is a Django prototype for hosting and finding events. An organizer can publish an event, and a visitor can filter listings by category, message the organizer and add tickets to a cart.
 
-A built-in chat system allows event participants to interact with each other, either one-on-one or
-in group chats, helping people connect before the event. Event organizers can use the platform to
-manage ticket sales, with a secure payment system powered by Stripe to handle transactions. The
-app also offers a map view feature to help users easily find nearby events.
+## How it works
 
-By integrating all these features into one app, EventSync makes it easier for people to organize,
-find, and attend events, while promotion social connections
+- [Event search](event/views.py) combines category filters with a search across event names and descriptions.
+- [Chat](chat/consumers.py) uses Django Channels and WebSockets to send messages to everyone in a conversation.
+- [Checkout](cart/views.py) uses the cart total, including tax, to create a Stripe PaymentIntent. Use Stripe test mode for this prototype.
 
-## Steps to view the website and manage the administrative part:
+## Run locally
 
-1 - Create a virtual environment:
+From the repository root on macOS or Linux, create a virtual environment and copy the [configuration template](.env.example).
 
-python3 -m venv virtualenv
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
 
-2 - Activate the virtual environment:
+Set `SECRET_KEY` in `.env` to a unique local value. Keep `DEBUG=True` for local development and include `127.0.0.1` in `ALLOWED_HOSTS`. Leave the two Stripe settings blank unless you’re trying checkout. For checkout, set `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` to your Stripe test keys.
 
-source virtualenv/bin/activate
-
-3 - Install dependencies (requirements.txt):
-
-pip install -r requirements.txt
-
-4 - Run the migrations:
-
+```sh
+python manage.py check
 python manage.py migrate
-
-5 - Create the superuser:
-
+python manage.py collectstatic --noinput
 python manage.py createsuperuser
+daphne -b 127.0.0.1 -p 8000 EventSync.asgi:application
+```
 
-6 - Run the server:
+Daphne serves both HTTP and WebSocket connections. Local development uses SQLite and an in-memory channel layer.
 
-python manage.py runserver
+## Try it
+
+1. Sign in at [Django admin](http://127.0.0.1:8000/admin/) with the superuser you created. Add a category and an event.
+2. Open [Browse events](http://127.0.0.1:8000/event/events/) and search for a word in the event name.
+3. In a second browser session, [register another user](http://127.0.0.1:8000/registration/), sign in and select **Contact seller** on the event page to message the organizer.
