@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
 
 <head>
     <meta charset="utf-8">
@@ -10,26 +10,26 @@
 
 <body class="bg-sky-50 text-sky-800 min-h-screen flex flex-col">
     <!-- Navigation -->
-    <nav class="py-6 px-7 flex justify-between items-center bg-sky-600 shadow-xl">
-        <a href="/" class="text-2xl font-bold text-sky-50">EventSync</a>
-        <div class="flex items-center">
+    <nav class="py-4 sm:py-6 px-4 sm:px-7 flex flex-wrap gap-3 justify-between items-center bg-sky-600 shadow-xl">
+        <a href="/" class="text-xl sm:text-2xl font-bold text-sky-50">EventSync</a>
+        <div class="flex flex-wrap items-center gap-3 sm:gap-6 text-sm sm:text-base">
             {% if request.user.is_authenticated %}
             <!-- Show these links for authenticated users -->
-            <a href="{% url 'event:create_event' %}" class="text-white hover:text-sky-300 font-bold mx-4">Create Event</a>
-            <a href="{% url 'event:browse_events' %}" class="text-white hover:text-sky-300 font-bold mx-4">Browse Events</a>
-            <a href="{% url 'portal:index' %}" class="text-white hover:text-sky-300 font-bold mx-4">Portal</a>
-            <a href="{% url 'chat:inbox' %}" class="text-white hover:text-sky-300 font-bold mx-4">Inbox</a>
+            <a href="{% url 'event:create_event' %}" class="text-white hover:text-sky-300 font-bold">Create Event</a>
+            <a href="{% url 'event:browse_events' %}" class="text-white hover:text-sky-300 font-bold">Browse Events</a>
+            <a href="{% url 'portal:index' %}" class="text-white hover:text-sky-300 font-bold">Portal</a>
+            <a href="{% url 'chat:inbox' %}" class="text-white hover:text-sky-300 font-bold">Inbox</a>
 
             <!-- Cart Button -->
-            <a href="{% url 'cart:view_cart' %}" class="bg-green-500 text-white px-8 py-3 font-bold rounded-lg mx-4 hover:bg-green-600">
+            <a href="{% url 'cart:view_cart' %}" class="bg-green-500 text-white px-4 py-2 sm:px-8 sm:py-3 font-bold rounded-lg hover:bg-green-600">
                 Cart (<span id="cart-item-count">{{ cart_item_count }}</span>)
             </a>
 
-            <a href="{% url 'main:logout' %}" class="bg-white text-sky-600 px-8 py-3 font-bold hover:bg-sky-100 rounded-lg">Logout</a>
+            <a href="{% url 'main:logout' %}" class="bg-white text-sky-600 px-4 py-2 sm:px-8 sm:py-3 font-bold hover:bg-sky-100 rounded-lg">Logout</a>
             {% else %}
             <!-- Show these links for unauthenticated users -->
-            <a href="{% url 'event:browse_events' %}" class="text-white hover:text-sky-300 font-bold mx-4">Browse Events</a>
-            <a href="{% url 'main:login' %}" class="bg-white text-sky-600 px-8 py-3 font-bold hover:bg-sky-100 rounded-lg">Login</a>
+            <a href="{% url 'event:browse_events' %}" class="text-white hover:text-sky-300 font-bold">Browse Events</a>
+            <a href="{% url 'main:login' %}" class="bg-white text-sky-600 px-4 py-2 sm:px-8 sm:py-3 font-bold hover:bg-sky-100 rounded-lg">Login</a>
             {% endif %}
         </div>
     </nav>
@@ -42,7 +42,7 @@
 
     <!-- Footer -->
     <footer class="py-7 px-7 bg-sky-900 text-sky-50 text-center">
-        <p>&copy; 2024 EventSync | Find and Create Events Around You</p>
+        <p>&copy; {% now "Y" %} EventSync | Find and Create Events Around You</p>
     </footer>
 </body>
 

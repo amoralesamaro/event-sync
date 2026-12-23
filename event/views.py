@@ -1,9 +1,6 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
-from django.db.models import Q, Sum
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import get_object_or_404, redirect
+from django.db.models import Q
 from django.urls import reverse_lazy
-from cart.models import Cart, CartItem
 from django.views.generic import (
     DetailView,
     ListView,
@@ -33,10 +30,14 @@ class EventListView(ListView):
     template_name = "event/events.html"
     context_object_name = "events"
 
+    def selected_categories(self):
+        return [value for value in self.request.GET.getlist("category")
+                if value.isascii() and value.isdecimal() and len(value) <= 18]
+
     def get_queryset(self):
-        queryset = Event.objects.filter(is_sold=False)
+        queryset = Event.objects.filter(is_sold=False).order_by("event_date", "event_time", "pk")
         query = self.request.GET.get("query", "")
-        selected_category_ids = self.request.GET.getlist("category")
+        selected_category_ids = self.selected_categories()
 
         if selected_category_ids:
             queryset = queryset.filter(category_id__in=selected_category_ids)
@@ -52,7 +53,7 @@ class EventListView(ListView):
         context = super().get_context_data(**kwargs)
         context["categories"] = Category.objects.all()
         context["query"] = self.request.GET.get("query", "")
-        context["selected_category_ids"] = self.request.GET.getlist("category")
+        context["selected_category_ids"] = self.selected_categories()
         return context
 
 

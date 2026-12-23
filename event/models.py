@@ -1,16 +1,13 @@
+from decimal import Decimal
+
 from django.contrib.auth.models import User
+from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import Sum
 
 
 class Wallet(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    balance = models.FloatField(default=0.0)
-
-    def add_balance(self, amount):
-        """Add to the user's wallet balance."""
-        self.balance += amount
-        self.save()
+    balance = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0.00"))
 
     def __str__(self):
         return f"{self.user.username}'s Wallet"
@@ -22,7 +19,7 @@ class Event(models.Model):
     )
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True, null=True)
-    price = models.FloatField()
+    price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
     image = models.ImageField(upload_to="events_images", blank=True, null=True)
     location = models.CharField(max_length=255)
     event_date = models.DateField()
@@ -39,13 +36,8 @@ class Event(models.Model):
         """
         from cart.models import CartItem  # Import dynamically to avoid circular import
 
-        # Sum up the revenue from all paid cart items for this event
-        revenue = (
-            CartItem.objects.filter(event=self, cart__payment_status="confirmed")
-            .aggregate(total_revenue=Sum("quantity") * self.price)
-            .get("total_revenue", 0)
-        )
-        return revenue or 0
+        paid = CartItem.objects.filter(event=self, cart__payment_status="confirmed")
+        return sum((line.total_price for line in paid.select_related("event")), Decimal("0"))
 
     def __str__(self):
         return self.name

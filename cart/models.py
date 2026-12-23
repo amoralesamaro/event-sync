@@ -1,7 +1,7 @@
-from django.db import models
+from decimal import Decimal, ROUND_HALF_UP
+
 from django.contrib.auth.models import User
-from event.models import Wallet
-import logging
+from django.db import models
 
 
 class Cart(models.Model):
@@ -10,83 +10,59 @@ class Cart(models.Model):
         ("confirmed", "Confirmed"),
         ("failed", "Failed"),
     ]
+    TAX_RATE = Decimal("0.07")
 
-    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="carts")
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)  # Track updates
+    updated_at = models.DateTimeField(auto_now=True)
     payment_status = models.CharField(
         max_length=20, choices=PAYMENT_STATUS_CHOICES, default="pending"
     )
+    payment_intent_id = models.CharField(max_length=255, unique=True, null=True, editable=False)
+    amount_cents = models.PositiveIntegerField(null=True, editable=False)
 
-    TAX_RATE = 0.07  # Example: 7% tax rate
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user"], condition=models.Q(active=True),
+                                    name="one_open_cart_per_user"),
+        ]
+
+    @staticmethod
+    def tax(subtotal):
+        return (subtotal * Cart.TAX_RATE).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     @property
     def total_cost(self):
-        """Calculate the total cost of the cart."""
-        return sum(item.total_price for item in self.items.all())
+        return sum((item.total_price for item in self.items.select_related("event")), Decimal("0"))
 
     @property
     def tax_amount(self):
-        """Calculate the tax amount."""
-        return round(self.total_cost * self.TAX_RATE, 2)
+        return self.tax(self.total_cost)
 
     @property
     def total_with_tax(self):
-        """Calculate the total including tax."""
-        return round(self.total_cost + self.tax_amount, 2)
-
-    def confirm_payment(self):
-        """Set the payment status to confirmed, update wallet balance, and remove cart items."""
-        self.payment_status = "confirmed"
-        self.active = False  # Deactivate the cart after payment
-        self.save()
-
-        # Update the organizer's wallet balance for each event item
-        from event.models import Wallet  # Import dynamically to avoid circular import
-
-        for item in self.items.all():
-            organizer = item.event.created_by  # Get the event organizer
-            organizer_wallet, created = Wallet.objects.get_or_create(user=organizer)
-            organizer_wallet.balance += (
-                item.total_price
-            )  # Add the total price to balance
-            organizer_wallet.save()
-        # Debugging: Log items in the cart before deletion
-        logger = logging.getLogger(__name__)
-        logger.debug(
-            "Cart %s has %s items before deletion.", self.id, self.items.count()
-        )
-
-        # Explicitly delete items with error handling
-        deleted_items_count = 0
-        try:
-            for item in self.items.all():
-                item.delete()
-                deleted_items_count += 1
-        except Exception as e:
-            logger.exception("Error deleting items from Cart %s: %s", self.id, e)
-            # You can log this error to the database or external service if needed
-
-        # Debugging: Log how many items were deleted
-        logger.info("Deleted %s items from Cart %s.", deleted_items_count, self.id)
-
-        # Ensure that cart is now empty (optional)
-        if self.items.count() == 0:
-            logger.debug("Cart %s is now empty.", self.id)
-        else:
-            logger.debug("Cart %s still has %s items.", self.id, self.items.count())
+        subtotal = self.total_cost
+        return subtotal + self.tax(subtotal)
 
 
 class CartItem(models.Model):
     cart = models.ForeignKey(Cart, related_name="items", on_delete=models.CASCADE)
-    event = models.ForeignKey("event.Event", on_delete=models.CASCADE)
+    event = models.ForeignKey("event.Event", on_delete=models.SET_NULL, null=True)
     quantity = models.PositiveIntegerField(default=1)
+    # Keep the agreed price and recipient even if the listing later changes.
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, editable=False)
+    organizer = models.ForeignKey(User, on_delete=models.PROTECT, null=True, editable=False)
+
+    @property
+    def price(self):
+        if self.unit_price is not None:
+            return self.unit_price
+        return self.event.price if self.event_id else Decimal("0")
 
     @property
     def total_price(self):
-        """Calculate the total price of the cart item."""
-        return round(self.event.price * self.quantity, 2)
+        return self.price * self.quantity
 
     def __str__(self):
-        return f"{self.quantity}x {self.event.name} in {self.cart}"
+        return f"{self.quantity}x {self.event or 'Removed event'} in {self.cart}"

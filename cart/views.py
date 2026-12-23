@@ -1,156 +1,135 @@
-from django.shortcuts import get_object_or_404, render, redirect
-from django.conf import settings
-from django.http import JsonResponse
-from django.contrib.auth.decorators import login_required
-from event.models import Event
-from .models import Cart, CartItem
-from django.contrib import messages
-from django.views.decorators.csrf import csrf_exempt
-import logging
 import stripe
-from django.db.models import Sum  # Import Sum here to fix the error
-from event.models import Wallet
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
 
-stripe.api_key = settings.STRIPE_SECRET_KEY
+from event.models import Event
+from . import payments
+from .models import Cart, CartItem
 
 
 @login_required
+@require_POST
+@transaction.atomic
 def add_to_cart(request, event_id):
-    """
-    Adds an event to the user's cart and redirects to the event's detail page.
-    """
-    # Fetch or create the cart for the current user
-    cart, _ = Cart.objects.get_or_create(user=request.user)
-
-    # Fetch or create the cart item
-    event = get_object_or_404(Event, pk=event_id)
-    cart_item, created = CartItem.objects.get_or_create(cart=cart, event=event)
-
+    event = get_object_or_404(Event, pk=event_id, is_sold=False)
+    cart, _ = Cart.objects.select_for_update().get_or_create(user=request.user, active=True)
+    if cart.payment_intent_id:
+        messages.info(request, "Cancel the open checkout to edit your tickets.")
+        return redirect("cart:view_cart")
+    item, created = CartItem.objects.get_or_create(cart=cart, event=event)
     if not created:
-        cart_item.quantity += 1  # Increment quantity if already exists
-        cart_item.save()
-
-    # Calculate total quantity of items in the cart
-    total_quantity = cart.items.aggregate(total=Sum("quantity"))["total"] or 0
-
-    # Redirect to the event's detail page with event_id
-    return redirect("event:detail", pk=event_id)  # Pass the event_id as pk
+        item.quantity += 1
+        item.save(update_fields=["quantity"])
+    cart.save(update_fields=["updated_at"])
+    return redirect("event:detail", pk=event_id)
 
 
 @login_required
 def view_cart(request):
-    """
-    Displays the user's cart with a list of items, total cost, tax, and final total.
-    """
-    cart = Cart.objects.filter(user=request.user).first()
-    cart_items = cart.items.all() if cart else []
-    total_cost = cart.total_cost if cart else 0
-    tax_amount = cart.tax_amount if cart else 0
-    total_with_tax = cart.total_with_tax if cart else 0
-
-    return render(
-        request,
-        "cart/view_cart.html",
-        {
-            "cart_items": cart_items,
-            "total_cost": total_cost,
-            "tax_amount": tax_amount,
-            "total_with_tax": total_with_tax,
-        },
-    )
+    cart = Cart.objects.filter(user=request.user, active=True).first()
+    lines = list(cart.items.select_related("event")) if cart else []
+    subtotal = sum(row.total_price for row in lines)
+    tax = Cart.tax(subtotal)
+    return render(request, "cart/view_cart.html", {
+        "cart_items": lines, "total_cost": subtotal, "tax_amount": tax,
+        "total_with_tax": subtotal + tax, "locked": cart and cart.payment_intent_id,
+    })
 
 
 @login_required
+@require_POST
+@transaction.atomic
 def delete_from_cart(request, cart_item_id):
-    """
-    Deletes a specific item from the user's cart and redirects to the cart page.
-    """
-    try:
-        cart_item = CartItem.objects.get(id=cart_item_id, cart__user=request.user)
-        cart_item.delete()
-    except CartItem.DoesNotExist:
-        pass  # Silently fail if the item does not exist
-
-    # Redirect back to the cart page
+    cart = Cart.objects.select_for_update().filter(user=request.user, active=True).first()
+    if cart and not cart.payment_intent_id:
+        cart.items.filter(pk=cart_item_id).delete()
+        cart.save(update_fields=["updated_at"])
     return redirect("cart:view_cart")
 
 
 @login_required
-def checkout(request):
-    cart = Cart.objects.filter(user=request.user).first()
-    if not cart or cart.total_with_tax == 0:
-        messages.error(request, "Your cart is empty.")
-        return redirect("cart:view_cart")
-
-    # Debugging -> use logging
-    logger = logging.getLogger(__name__)
-    logger.debug(
-        "Checkout - User: %s, Authenticated: %s",
-        request.user,
-        request.user.is_authenticated,
-    )
-    logger.debug("Session Key (Checkout): %s", request.session.session_key)
-
-    request.session.modified = True  # Persist session explicitly
-
-    return render(
-        request,
-        "cart/checkout.html",
-        {
-            "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
-            "total_with_tax": cart.total_with_tax,
-        },
-    )
-
-
-@login_required
-@csrf_exempt
-def create_payment_intent(request):
-    """
-    Creates a payment intent for Stripe.
-    """
-    if request.method == "POST":
+@require_POST
+def cancel_checkout(request):
+    cart = get_object_or_404(Cart, user=request.user, active=True)
+    if cart.payment_intent_id and payments.configured():
         try:
-            # Fetch the user's cart
-            cart = Cart.objects.filter(user=request.user).first()
-            if not cart or cart.total_with_tax == 0:
-                return JsonResponse({"error": "Cart is empty."}, status=400)
-
-            # Create a PaymentIntent
-            intent = stripe.PaymentIntent.create(
-                amount=int(cart.total_with_tax * 100),  # Convert total to cents
-                currency="usd",
-                automatic_payment_methods={"enabled": True},
-            )
-
-            return JsonResponse({"client_secret": intent.client_secret})
-        except Exception as e:
-            return JsonResponse({"error": str(e)}, status=403)
+            result = stripe.PaymentIntent.cancel(cart.payment_intent_id, api_key=settings.STRIPE_SECRET_KEY)
+            if result.status == "canceled":
+                payments.release_cart(cart.payment_intent_id)
+        except stripe.error.StripeError:
+            messages.error(request, "Could not cancel this payment. Refresh to check its status.")
+    return redirect("cart:view_cart")
 
 
 @login_required
-def thank_you(request):
-    # Retrieve the user's active cart
+@never_cache
+def checkout(request):
     cart = Cart.objects.filter(user=request.user, active=True).first()
-    if cart:
-        # Update the cart's payment status to confirmed
-        cart.payment_status = "confirmed"
-        cart.active = False  # Close the cart after successful payment
-        cart.save()
+    if not cart or not cart.items.exists():
+        return redirect("cart:view_cart")
+    total = cart.total_with_tax
+    return render(request, "cart/checkout.html", {
+        "publishable_key": settings.STRIPE_PUBLISHABLE_KEY if payments.configured() else "",
+        "total_with_tax": total, "amount_cents": int(total * 100),
+    })
 
-        # Add the revenue to the event creator's wallet for each item in the cart
-        for cart_item in cart.items.all():
-            event = cart_item.event
-            creator_wallet, created = Wallet.objects.get_or_create(
-                user=event.created_by
-            )
-            creator_wallet.add_balance(cart_item.total_price)
 
-    # Debugging: Log the update process
-    import logging
+@login_required
+@require_POST
+@never_cache
+def create_payment_intent(request):
+    if not payments.configured():
+        return JsonResponse({"error": "Test checkout is not configured."}, status=503)
+    cart = Cart.objects.filter(user=request.user, active=True).first()
+    if not cart:
+        return JsonResponse({"error": "Your cart is empty."}, status=400)
+    try:
+        secret = payments.start_checkout(cart, request.POST.get("amount_cents"))
+    except payments.CheckoutError as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    except stripe.error.StripeError:
+        return JsonResponse({"error": "Could not start checkout. Please try again."}, status=502)
+    return JsonResponse({"client_secret": secret})
 
-    logger = logging.getLogger(__name__)
-    logger.info("Cart %s payment confirmed for user %s", cart.id, request.user)
 
-    request.session.modified = True  # Persist session explicitly
-    return render(request, "cart/thank_you.html")
+@csrf_exempt
+@require_POST
+def stripe_webhook(request):
+    # Stripe signs the exact body. This is the only endpoint outside browser CSRF protection.
+    if not settings.STRIPE_WEBHOOK_SECRET:
+        return HttpResponse(status=503)
+    try:
+        event = stripe.Webhook.construct_event(
+            request.body, request.headers.get("Stripe-Signature", ""), settings.STRIPE_WEBHOOK_SECRET
+        )
+        kind = event["type"]
+        intent = event["data"]["object"]
+    except (ValueError, TypeError, AttributeError, KeyError, stripe.error.SignatureVerificationError):
+        return HttpResponse(status=400)
+    if not isinstance(intent, dict) or not isinstance(kind, str):
+        return HttpResponse(status=400)
+    if event.get("livemode") is False and kind in {
+        "payment_intent.succeeded", "payment_intent.payment_failed", "payment_intent.canceled"
+    }:
+        payments.record_payment(kind, intent)
+    return HttpResponse(status=200)
+
+
+@login_required
+@require_GET
+@never_cache
+def thank_you(request):
+    intent_id = request.GET.get("payment_intent", "")
+    cart = Cart.objects.filter(user=request.user, payment_intent_id=intent_id).first()
+    response = render(request, "cart/thank_you.html", {
+        "status": cart.payment_status if cart else None,
+    })
+    response["Referrer-Policy"] = "no-referrer"
+    return response

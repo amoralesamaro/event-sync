@@ -1,14 +1,19 @@
 {% extends 'main/base.html' %}
-{% block title %}Thank You{% endblock title %}
-
+{% block title %}Payment status{% endblock %}
 {% block content %}
-<div class="container mx-auto my-10">
-    <div class="text-center">
-        <h1 class="text-3xl font-bold text-sky-700">Thank You!</h1>
-        <p class="text-lg mt-4">Your payment was successful. You will receive a confirmation email shortly.</p>
-        <a href="{% url 'event:browse_events' %}" class="mt-6 inline-block bg-sky-600 text-white px-6 py-3 rounded-lg shadow hover:bg-sky-700">
-            Browse More Events
-        </a>
-    </div>
-</div>
-{% endblock content %}
+<section class="max-w-xl mx-auto my-10 px-4 text-center">
+    {% if status == "confirmed" %}
+        <h1 class="text-3xl font-bold">Payment confirmed</h1>
+        <p class="mt-4">Thank you for your order.</p>
+    {% elif status == "pending" %}
+        <h1 class="text-3xl font-bold">Waiting for confirmation</h1>
+        <p class="mt-4">Refresh this page in a moment to check your payment.</p>
+    {% elif status == "failed" %}
+        <h1 class="text-3xl font-bold">Payment unsuccessful</h1>
+        <p class="mt-4">Return to your cart to try again.</p>
+    {% else %}
+        <h1 class="text-3xl font-bold">No matching payment</h1>
+    {% endif %}
+    <a href="{% url 'cart:view_cart' %}" class="mt-6 inline-block underline">View cart</a>
+</section>
+{% endblock %}
